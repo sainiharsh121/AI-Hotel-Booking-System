@@ -1,9 +1,16 @@
 import React from 'react';
 import { PLACES, GROUPS } from '../data/sightseeing';
+import HotelComparisonSection from './hotel-comparison/HotelComparisonSection';
 
-export default function SightseeingPage({ onNavigate }) {
+export default function SightseeingPage({ onNavigate, rooms, currentUser, onRequireAuth, onConfirmBooking }) {
   return (
     <div className="rk-page">
+      <HotelComparisonSection
+        rooms={rooms}
+        currentUser={currentUser}
+        onRequireAuth={onRequireAuth}
+        onConfirmBooking={onConfirmBooking}
+      />
       <header className="rk-page-head">
         <h1 className="rk-page-title">Around Gurgaon</h1>
         <p className="rk-page-lede">

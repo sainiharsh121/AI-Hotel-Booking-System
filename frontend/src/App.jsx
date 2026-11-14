@@ -207,7 +207,15 @@ export default function App() {
 
         {activeTab === 'home' && <HomePage onNavigate={setActiveTab} />}
 
-        {activeTab === 'sightseeing' && <SightseeingPage onNavigate={setActiveTab} />}
+        {activeTab === 'sightseeing' && (
+          <SightseeingPage
+            onNavigate={setActiveTab}
+            rooms={rooms}
+            currentUser={currentUser}
+            onRequireAuth={handleRequireAuthForBooking}
+            onConfirmBooking={handleBookingSuccess}
+          />
+        )}
 
         {activeTab === 'agent' && <AgentPage onNavigate={setActiveTab} />}
 
