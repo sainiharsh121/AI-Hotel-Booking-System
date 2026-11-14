@@ -69,6 +69,22 @@ test('gurugram and gurgaon give the same result', () => {
   assert.ok(searchHotels('gurgaon').length > 0);
 });
 
+test('every typed prefix of gurugram matches the same hotels as gurgaon', () => {
+  const expected = ids(searchHotels('gurgaon'));
+  assert.equal(expected.length, GURGAON_HOTELS.length);
+  for (const prefix of ['gur', 'guru', 'gurug', 'gurugr', 'gurugra', 'gurugram']) {
+    assert.deepEqual(ids(searchHotels(prefix)), expected, `prefix ${prefix}`);
+  }
+});
+
+test('partial gurugram inside a multi-token query behaves like gurgaon', () => {
+  const expected = ids(searchHotels('radisson gurgaon'));
+  assert.equal(expected.length, 2);
+  for (const q of ['radisson gur', 'radisson guru', 'radisson gurug', 'radisson gurugra']) {
+    assert.deepEqual(ids(searchHotels(q)), expected, `query ${q}`);
+  }
+});
+
 test('fuzzy: oberoy resolves to The Oberoi', () => {
   assert.ok(ids(searchHotels('oberoy')).includes('the-oberoi-gurgaon'));
 });

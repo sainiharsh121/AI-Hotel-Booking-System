@@ -64,14 +64,21 @@ function indexOf(hotel) {
   return entry;
 }
 
+// Hotel text is normalized to "gurgaon", so a partially typed "gurugram"
+// (guru, gurug, ...) would match nothing. Treat it as the canonical spelling.
+function canonicalToken(token) {
+  return token.length >= 4 && 'gurugram'.startsWith(token) ? 'gurgaon' : token;
+}
+
 // Ranked: name prefix, name substring, location substring, fuzzy.
 // An empty or whitespace query returns every hotel in dataset order.
 export function searchHotels(query, hotels = GURGAON_HOTELS) {
   const list = Array.isArray(hotels) ? hotels : [];
-  const q = normalize(typeof query === 'string' ? query.slice(0, MAX_QUERY_LENGTH) : '');
-  if (!q) return [...list];
+  const normalized = normalize(typeof query === 'string' ? query.slice(0, MAX_QUERY_LENGTH) : '');
+  if (!normalized) return [...list];
 
-  const queryTokens = q.split(' ');
+  const queryTokens = normalized.split(' ').map(canonicalToken);
+  const q = queryTokens.join(' ');
   const ranked = [];
 
   list.forEach((hotel, order) => {
