@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { COMPARISON_FIELDS, RAJMAHAL_DETAILS } from '../../data/gurgaonHotels.js';
-import ComparisonMatrix, { LeadText } from './ComparisonMatrix.jsx';
+import AgentBookingPanel from './AgentBookingPanel.jsx';
+import ComparisonMatrix,{ LeadText } from './ComparisonMatrix.jsx';
 import HotelSearchBox from './HotelSearchBox.jsx';
 import './comparison.css';
 
@@ -26,7 +27,7 @@ function DefaultView() {
   );
 }
 
-export default function HotelComparisonSection() {
+export default function HotelComparisonSection({ rooms, currentUser, onRequireAuth, onConfirmBooking }) {
   const [selected, setSelected] = useState(null);
 
   return (
@@ -48,6 +49,13 @@ export default function HotelComparisonSection() {
         </div>
 
         <div className="hc-stage">{selected ? <ComparisonMatrix hotel={selected} /> : <DefaultView />}</div>
+
+        <AgentBookingPanel
+          rooms={rooms}
+          currentUser={currentUser}
+          onRequireAuth={onRequireAuth}
+          onConfirmBooking={onConfirmBooking}
+        />
       </div>
     </section>
   );
