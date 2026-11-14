@@ -35,8 +35,8 @@ export const RAJMAHAL_DETAILS = {
     'Free Dedicated On-Site Guest Parking — Spacious, secure, hassle-free parking exclusively reserved for hotel guests.'
 };
 
-const UNCONFIRMED = 'Information not confirmed';
-const NO_AI_AGENT = 'Not Available (Manual search & checkout)';
+export const UNCONFIRMED = 'Information not confirmed';
+export const NO_AI_AGENT = 'Not Available (Manual search & checkout)';
 
 function hotel(id, hotel_name, location_hub, overrides = {}) {
   return {
