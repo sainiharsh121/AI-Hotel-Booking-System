@@ -30,7 +30,10 @@ export default function HotelSearchBox({ onSelect, onClear, selectedName }) {
     if (selectedName) setOpen(false);
   }
 
-  const results = useMemo(() => searchHotels(query), [query]);
+  // Untouched text equal to the picked hotel's name means "browse": show every hotel.
+  const browsing = Boolean(selectedName) && query === selectedName;
+  const results = useMemo(() => searchHotels(browsing ? '' : query), [query, browsing]);
+  const selectedIndex = browsing ? results.findIndex((h) => h.hotel_name === selectedName) : -1;
   const showList = open && results.length > 0;
   const showEmpty = open && results.length === 0;
 
@@ -68,8 +71,11 @@ export default function HotelSearchBox({ onSelect, onClear, selectedName }) {
     setActive(0);
   };
 
-  const handleFocus = () => {
+  // Focus and click (an already focused input fires no focus event) both open the list.
+  const openList = () => {
+    if (open) return;
     setOpen(true);
+    setActive(selectedIndex);
   };
 
   const handleKeyDown = (event) => {
@@ -78,7 +84,7 @@ export default function HotelSearchBox({ onSelect, onClear, selectedName }) {
       event.preventDefault();
       if (!open) {
         setOpen(true);
-        setActive(0);
+        setActive(selectedIndex >= 0 ? selectedIndex : 0);
         return;
       }
       if (count) setActive((i) => (i + 1 >= count ? 0 : i + 1));
@@ -143,7 +149,8 @@ export default function HotelSearchBox({ onSelect, onClear, selectedName }) {
           placeholder={PLACEHOLDER}
           value={query}
           onChange={handleChange}
-          onFocus={handleFocus}
+          onFocus={openList}
+          onClick={openList}
           onKeyDown={handleKeyDown}
         />
         {query ? (
