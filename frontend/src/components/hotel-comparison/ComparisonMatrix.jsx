@@ -5,18 +5,20 @@ import {
   RAJMAHAL_DETAILS,
   UNCONFIRMED
 } from '../../data/gurgaonHotels.js';
+import { splitLead } from '../../lib/leadText.js';
 import './comparison.css';
 
 const FOOTNOTE = 'Details for this hotel have not been verified. Please confirm with the hotel.';
 
-// Renders "Lead phrase — rest of the sentence" with the lead phrase emphasised.
-export function LeadText({ text, leadClassName }) {
-  const at = text.indexOf(' — ');
-  if (at === -1) return text;
+// Rajmahal copy: the lead phrase is bold for emphasis, the text itself is unchanged.
+export function LeadText({ text }) {
+  const { lead, sep, rest } = splitLead(text);
+  if (lead === null) return text;
   return (
     <>
-      <strong className={leadClassName}>{text.slice(0, at)}. </strong>
-      {text.slice(at + 3)}
+      <strong>{lead}</strong>
+      {sep}
+      {rest}
     </>
   );
 }
@@ -56,12 +58,12 @@ function StatusIcon({ status }) {
   return <Dot className="hc-status hc-status-neutral" size={20} strokeWidth={4} aria-hidden="true" />;
 }
 
-function Value({ text, status }) {
+function Value({ text, status, emphasis = false }) {
   return (
     <div className="hc-value">
       <StatusIcon status={status} />
       <span className="hc-value-text">
-        <LeadText text={text} />
+        {emphasis ? <LeadText text={text} /> : text}
       </span>
     </div>
   );
@@ -100,14 +102,14 @@ export default function ComparisonMatrix({ hotel }) {
                 {label}
               </th>
               <td role="cell" className="hc-cell hc-cell-rajmahal">
-                <span className="hc-cell-who" aria-hidden="true">
+                <span className="hc-cell-who">
                   Rajmahal Residency
                   <span className="hc-badge hc-badge-inline">Our property</span>
                 </span>
-                <Value text={RAJMAHAL_DETAILS[key]} status="yes" />
+                <Value text={RAJMAHAL_DETAILS[key]} status="yes" emphasis />
               </td>
               <td role="cell" className="hc-cell hc-cell-hotel">
-                <span className="hc-cell-who" aria-hidden="true">
+                <span className="hc-cell-who">
                   {hotel.hotel_name}
                 </span>
                 <Value text={details[key]} status={statusOf(details[key])} />
