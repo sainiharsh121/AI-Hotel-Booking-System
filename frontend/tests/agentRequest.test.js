@@ -230,3 +230,108 @@ test('end to end: parse then plan', () => {
   assert.equal(plan.startDate, '2026-11-14');
   assert.equal(plan.endDate, '2026-11-16');
 });
+
+// ---- fix round 1: guest counting ----
+
+test('children and infants count toward guests and counts are summed', () => {
+  assert.equal(parseStayRequest('3 adults 2 kids', TODAY).guests, 5);
+  assert.equal(parseStayRequest('for 2 adults and 2 children', TODAY).guests, 4);
+  assert.equal(parseStayRequest('2 adults, 1 child', TODAY).guests, 3);
+  assert.equal(parseStayRequest('2 adults and an infant', TODAY).guests, 3);
+});
+
+test('family of N, we are N, N of us, I have N kids', () => {
+  assert.equal(parseStayRequest('family of 4 tomorrow', TODAY).guests, 4);
+  assert.equal(parseStayRequest('we are 4', TODAY).guests, 4);
+  assert.equal(parseStayRequest('we are four', TODAY).guests, 4);
+  assert.equal(parseStayRequest('3 of us', TODAY).guests, 3);
+  assert.equal(parseStayRequest('I have 2 kids', TODAY).guests, 2);
+});
+
+test('me and my wife and similar mean 2', () => {
+  assert.equal(parseStayRequest('a room for me and my wife', TODAY).guests, 2);
+  assert.equal(parseStayRequest('my husband and I', TODAY).guests, 2);
+  assert.equal(parseStayRequest('me and my partner with 2 kids', TODAY).guests, 4);
+});
+
+test('nights are still never guests after the guest changes', () => {
+  const r = parseStayRequest('2 nights for 3 guests and 1 child', TODAY);
+  assert.equal(r.nights, 2);
+  assert.equal(r.guests, 4);
+  assert.equal(parseStayRequest('for 2 nights', TODAY).guests, null);
+});
+
+test('summed guest total above 20 is treated as not given', () => {
+  assert.equal(parseStayRequest('15 adults 6 kids', TODAY).guests, null);
+});
+
+// ---- fix round 1: more date phrases ----
+
+test('weekday names resolve to the next such day on or after today', () => {
+  // TODAY 2026-11-14 is a Saturday
+  assert.equal(parseStayRequest('for 2 nights from friday', TODAY).startDate, '2026-11-20');
+  assert.equal(parseStayRequest('for 2 nights from friday', TODAY).nights, 2);
+  assert.equal(parseStayRequest('this saturday', TODAY).startDate, '2026-11-14');
+  assert.equal(parseStayRequest('next monday', TODAY).startDate, '2026-11-16');
+  assert.equal(parseStayRequest('on Sunday', TODAY).startDate, '2026-11-15');
+  assert.equal(parseStayRequest('wednesday', '2026-11-11').startDate, '2026-11-11');
+});
+
+test('next weekend is the Saturday a week after this weekend, 2 nights', () => {
+  const r = parseStayRequest('next weekend', TODAY);
+  assert.equal(r.startDate, '2026-11-21');
+  assert.equal(r.nights, 2);
+  assert.equal(parseStayRequest('next weekend', '2026-11-11').startDate, '2026-11-21');
+  assert.equal(parseStayRequest('next weekend for 3 nights', TODAY).nights, 3);
+});
+
+// ---- fix round 1: planStay robustness and assumptions ----
+
+test('assumptions list every default applied', () => {
+  const plan = planStay(EMPTY, [room()], TODAY);
+  assert.deepEqual(plan.assumptions, [
+    'Dates were not given, so this starts today.',
+    'Number of guests was not given, so this assumes 1 guest.',
+    'Length of stay was not given, so this is 1 night.'
+  ]);
+});
+
+test('assumptions are empty when nothing was assumed', () => {
+  const plan = planStay(
+    { ...EMPTY, guests: 2, nights: 2, startDate: '2026-11-20' },
+    [room()],
+    TODAY
+  );
+  assert.deepEqual(plan.assumptions, []);
+});
+
+test('invalid startDate is treated as not given', () => {
+  const plan = planStay({ ...EMPTY, startDate: 'garbage', guests: 1, nights: 1 }, [room()], TODAY);
+  assert.equal(plan.ok, true);
+  assert.equal(plan.startDate, TODAY);
+  assert.deepEqual(plan.assumptions, ['Dates were not given, so this starts today.']);
+});
+
+test('invalid today never produces a broken plan', () => {
+  for (const today of [undefined, null, 'bad', '', 20261114, '2026-13-45']) {
+    for (const startDate of [null, 'garbage']) {
+      const plan = planStay({ ...EMPTY, startDate }, [room()], today);
+      assert.equal(plan.ok, false);
+      assert.equal(typeof plan.reason, 'string');
+      assert.ok(plan.reason.length > 0);
+    }
+  }
+});
+
+test('huge nights returns ok:false instead of a NaN date', () => {
+  const plan = planStay({ ...EMPTY, nights: 1e9 }, [room()], TODAY);
+  assert.equal(plan.ok, false);
+  assert.match(plan.reason, /60 nights/);
+});
+
+test('every ok plan has well-formed dates', () => {
+  const plan = planStay({ ...EMPTY, nights: 60 }, [room()], TODAY);
+  assert.equal(plan.ok, true);
+  assert.match(plan.startDate, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(plan.endDate, /^\d{4}-\d{2}-\d{2}$/);
+});
