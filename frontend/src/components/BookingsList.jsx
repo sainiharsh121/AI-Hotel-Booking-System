@@ -44,10 +44,9 @@ export default function BookingsList({
     );
   }
 
-  // Filter bookings belonging to this authenticated user
-  const userBookings = bookings.filter(
-    (b) => b.user_id === currentUser.id || b.user_email?.toLowerCase() === currentUser.email?.toLowerCase()
-  );
+  // The server already returns only this guest's bookings.
+  const userBookings = bookings;
+  const todayISO = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD in local time
 
   // State 2: User is logged in, but has no active bookings
   if (!userBookings || userBookings.length === 0) {
@@ -106,7 +105,7 @@ export default function BookingsList({
                   <span className="booking-room-num">Room ID: #{b.room_id}</span>
                 </div>
                 <div className="booking-status-tag">
-                  <Sparkles size={12} /> Confirmed
+                  <Sparkles size={12} /> {b.status === 'completed' ? 'Completed' : 'Confirmed'}
                 </div>
               </div>
 
@@ -136,6 +135,7 @@ export default function BookingsList({
                   <strong>₹{b.room_price ? b.room_price.toLocaleString() : 'N/A'}</strong> / night
                 </div>
 
+                {b.status === 'active' && b.start_date >= todayISO && (
                 <button
                   id={`cancel-booking-${b.id}-btn`}
                   className="cancel-booking-btn"
@@ -146,6 +146,7 @@ export default function BookingsList({
                   <Trash2 size={16} />
                   <span>{cancellingId === b.id ? 'Cancelling...' : 'Cancel Stay'}</span>
                 </button>
+                )}
               </div>
             </div>
           </div>

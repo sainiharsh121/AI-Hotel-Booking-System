@@ -1,8 +1,7 @@
 # backend/app.py
 """
 Rajmahal Residency - Modern FastAPI Server Entrypoint
-Migrated to FastAPI + SQLAlchemy 2 + Pydantic 2.
-Milestone 0 legacy Flask app is preserved in `app_flask_legacy.py`.
+Built on FastAPI + SQLAlchemy 2 + Pydantic 2.
 """
 import uvicorn
 from main import app

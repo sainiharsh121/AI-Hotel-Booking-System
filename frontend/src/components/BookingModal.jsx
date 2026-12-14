@@ -77,9 +77,6 @@ export default function BookingModal({
     try {
       await onBookingSuccess({
         room_id: room.id,
-        user_id: currentUser.id,
-        user_name: guestName.trim(),
-        user_email: currentUser.email,
         start_date: startDate,
         end_date: computedEndDate
       });

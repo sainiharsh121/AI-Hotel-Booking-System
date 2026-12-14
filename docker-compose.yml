@@ -1,5 +1,5 @@
-version: '3.8'
-
+# Secrets come from a root .env file (copy .env.example). Nothing here has a default
+# for a secret: `docker compose config` fails loudly if one is missing.
 services:
   # PostgreSQL with pgvector extension enabled for RAG & embeddings
   postgres:
@@ -8,50 +8,62 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-rajmahal_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rajmahal_secure_pass}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-rajmahal_db}
-    ports:
-      - "5432:5432"
+    # No host port: only the backend (same compose network) can reach the database.
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U rajmahal_user -d rajmahal_db"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 5
 
-  # Redis for query caching, session management & AI rate limiting
+  # Redis for query caching, session management & AI rate limiting (reserved for Phase 5)
   redis:
     image: redis:7-alpine
     container_name: rajmahal_redis
     restart: unless-stopped
-    ports:
-      - "6379:6379"
+    # No host port: internal only.
     volumes:
       - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
 
-  # FastAPI Backend Gateway
+  # FastAPI Backend Gateway (reachable only through the frontend's nginx /api proxy)
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
     container_name: rajmahal_backend
     restart: unless-stopped
-    ports:
-      - "5000:5000"
     environment:
-      DATABASE_URL: postgresql://rajmahal_user:rajmahal_secure_pass@postgres:5432/rajmahal_db
+      ENV: production
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env (32+ random characters)}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-rajmahal_user}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-rajmahal_db}
       REDIS_URL: redis://redis:6379/0
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-gpt-4o-mini}
       AI_FALLBACK_ENABLED: "true"
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     depends_on:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
-  # React 19 + Vite Frontend
+  # React 19 build served by nginx; proxies /api to the backend
   frontend:
     build:
       context: ./frontend
@@ -59,9 +71,15 @@ services:
     container_name: rajmahal_frontend
     restart: unless-stopped
     ports:
-      - "5173:5173"
+      - "${FRONTEND_PORT:-5173}:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
 
 volumes:
   postgres_data:

@@ -4,7 +4,11 @@ Database Seeding Script for Rajmahal Residency
 Seeds 25 luxury rooms across 5 distinct categories + default patron.
 Compatible with SQLite and PostgreSQL + pgvector.
 """
-from database import SessionLocal, engine, Base
+import os
+
+from core.migrate import require_up_to_date
+from core.security import hash_password, password_problem
+from database import SessionLocal, engine
 from models import Room, User
 
 CATEGORIES_SPEC = [
@@ -40,16 +44,31 @@ CATEGORIES_SPEC = [
     }
 ]
 
+def seed_admin(db):
+    """Create an administrator from ADMIN_EMAIL / ADMIN_PASSWORD (no hardcoded credentials)."""
+    email = os.getenv("ADMIN_EMAIL", "").strip().lower()
+    password = os.getenv("ADMIN_PASSWORD", "")
+    if not email or not password:
+        print("No ADMIN_EMAIL/ADMIN_PASSWORD set - skipping admin user.")
+        return
+    problem = password_problem(password)
+    if problem:
+        raise SystemExit(f"ADMIN_PASSWORD rejected: {problem}")
+    user = db.query(User).filter(User.email == email).first()
+    if user:
+        print(f"Admin {email} already exists - left unchanged.")
+        return
+    db.add(User(name=os.getenv("ADMIN_NAME", "Hotel Admin"), email=email,
+                password_hash=hash_password(password), is_admin=True))
+    db.commit()
+    print(f"Admin user {email} created.")
+
+
 def seed_database(force_refresh=False):
-    Base.metadata.create_all(bind=engine)
+    require_up_to_date(engine)
     db = SessionLocal()
     try:
-        # Seed default user if none exists
-        if db.query(User).count() == 0:
-            user = User(name="Harsh Saini", email="harsh@example.com", password="1234", age=22, address="Rohtak, India")
-            db.add(user)
-            db.commit()
-            print("Default user created (Harsh Saini - ID: 1)")
+        seed_admin(db)
 
         if force_refresh or db.query(Room).count() < 25:
             # Clear old rooms if refreshing
