@@ -1,5 +1,6 @@
 // frontend/src/hooks/useHotelQueries.js
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { api } from '../services/api'
 
 const API_BASE = '/api'
 
@@ -14,32 +15,17 @@ export function useRooms(showAll = true) {
   })
 }
 
-export function useBookings(userId = null) {
+export function useBookings() {
   return useQuery({
-    queryKey: ['bookings', { userId }],
-    queryFn: async () => {
-      const url = userId ? `${API_BASE}/bookings?user_id=${userId}` : `${API_BASE}/bookings`
-      const res = await fetch(url)
-      if (!res.ok) throw new Error('Failed to fetch bookings')
-      return res.json()
-    },
-    enabled: true
+    queryKey: ['bookings'],
+    queryFn: () => api.getBookings()
   })
 }
 
 export function useCancelBooking() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (bookingId) => {
-      const res = await fetch(`${API_BASE}/cancel/${bookingId}`, {
-        method: 'DELETE'
-      })
-      if (!res.ok) {
-        const err = await res.json()
-        throw new Error(err.message || 'Failed to cancel booking')
-      }
-      return res.json()
-    },
+    mutationFn: (bookingId) => api.cancelBooking(bookingId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bookings'] })
       queryClient.invalidateQueries({ queryKey: ['rooms'] })

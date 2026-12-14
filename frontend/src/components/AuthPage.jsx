@@ -37,24 +37,24 @@ export default function AuthPage({ initialMode = 'login', onAuthSuccess, onBackT
     setSuccessMessage('');
   };
 
-  // Only allow numbers and max 4 digits for password
   const handlePasswordChange = (e) => {
-    const val = e.target.value.replace(/\D/g, ''); // strip non-digits
-    if (val.length <= 4) {
-      setPassword(val);
-      if (errorMessage) setErrorMessage('');
-    }
+    setPassword(e.target.value);
+    if (errorMessage) setErrorMessage('');
   };
 
   const handleConfirmChange = (e) => {
-    const val = e.target.value.replace(/\D/g, '');
-    if (val.length <= 4) {
-      setConfirmPassword(val);
-      if (errorMessage) setErrorMessage('');
-    }
+    setConfirmPassword(e.target.value);
+    if (errorMessage) setErrorMessage('');
   };
 
-  const pinsMismatch = mode === 'register' && confirmPassword.length === 4 && confirmPassword !== password;
+  // Mirrors the server rule: 8+ characters with at least one letter and one number.
+  const passwordProblem = (value) => {
+    if (value.length < 8) return 'Password must be at least 8 characters long.';
+    if (!/[A-Za-z]/.test(value) || !/\d/.test(value)) return 'Password must contain at least one letter and one number.';
+    return '';
+  };
+
+  const pinsMismatch = mode === 'register' && confirmPassword.length > 0 && confirmPassword !== password;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -63,15 +63,20 @@ export default function AuthPage({ initialMode = 'login', onAuthSuccess, onBackT
 
     // Validation
     const cleanEmail = email.trim().toLowerCase();
-    const cleanPassword = password.trim();
+    const cleanPassword = password;
 
     if (!cleanEmail) {
       setErrorMessage('Please enter your email address.');
       return;
     }
 
-    if (cleanPassword.length !== 4) {
-      setErrorMessage('Security PIN must be exactly 4 numeric digits.');
+    if (!cleanPassword) {
+      setErrorMessage('Please enter your password.');
+      return;
+    }
+
+    if (mode === 'register' && passwordProblem(cleanPassword)) {
+      setErrorMessage(passwordProblem(cleanPassword));
       return;
     }
 
@@ -83,7 +88,7 @@ export default function AuthPage({ initialMode = 'login', onAuthSuccess, onBackT
       }
 
       if (confirmPassword !== cleanPassword) {
-        setErrorMessage('The PINs you entered do not match. Please re-enter your PIN.');
+        setErrorMessage('The passwords you entered do not match. Please re-enter your password.');
         return;
       }
 
@@ -100,7 +105,7 @@ export default function AuthPage({ initialMode = 'login', onAuthSuccess, onBackT
           showToast('success', 'Registration Successful! 🎉', `Welcome to Rajmahal Residency, ${res.user.name}.`);
         }
         setTimeout(() => {
-          onAuthSuccess(res.user);
+          onAuthSuccess(res.user, res.token);
         }, 800);
       } catch (err) {
         setErrorMessage(err.message || 'Registration failed. Please check your details.');
@@ -121,10 +126,10 @@ export default function AuthPage({ initialMode = 'login', onAuthSuccess, onBackT
           showToast('success', 'Welcome Back! ✨', `Glad to have you back, ${res.user.name}.`);
         }
         setTimeout(() => {
-          onAuthSuccess(res.user);
+          onAuthSuccess(res.user, res.token);
         }, 800);
       } catch (err) {
-        setErrorMessage(err.message || 'Invalid email or 4-digit PIN. Please try again.');
+        setErrorMessage(err.message || 'Invalid email address or password. Please try again.');
       } finally {
         setLoading(false);
       }
@@ -273,14 +278,14 @@ export default function AuthPage({ initialMode = 'login', onAuthSuccess, onBackT
                 </div>
               </div>
 
-              {/* 4-Digit Security PIN / Password field */}
+              {/* Password field */}
               <div className="auth-field-group">
                 <div className="label-with-hint">
                   <label htmlFor="auth-pin-input" className="auth-label">
                     <Lock size={16} aria-hidden="true" />
-                    <span>4-Digit Security PIN <strong className="required-star" aria-hidden="true">*</strong></span>
+                    <span>Password <strong className="required-star" aria-hidden="true">*</strong></span>
                   </label>
-                  <span className="pin-badge-hint">4 Numbers</span>
+                  {mode === 'register' && <span className="pin-badge-hint">8+ characters</span>}
                 </div>
 
                 <div className="auth-input-wrapper password-wrapper">
@@ -288,75 +293,62 @@ export default function AuthPage({ initialMode = 'login', onAuthSuccess, onBackT
                     id="auth-pin-input"
                     type={showPassword ? 'text' : 'password'}
                     name="password"
-                    inputMode="numeric"
-                    pattern="[0-9]{4}"
-                    maxLength={4}
+                    maxLength={128}
                     autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
                     required
-                    placeholder="••••"
+                    placeholder="Your password"
                     value={password}
                     onChange={handlePasswordChange}
-                    className="auth-text-input pin-input"
+                    className="auth-text-input"
                     aria-required="true"
                     aria-describedby="pin-instructions"
                   />
 
-                  {/* Show/Hide PIN Button */}
                   <button
                     type="button"
                     className="btn-toggle-eye"
                     onClick={() => setShowPassword(!showPassword)}
                     aria-pressed={showPassword}
-                    aria-label={showPassword ? 'Hide security PIN' : 'Show security PIN'}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
                 </div>
 
-                {/* 4-Digit Visual Progress Indicator Dots */}
-                <div className="pin-progress-row" id="pin-instructions">
-                  <div className="pin-dots-container" aria-label={`${password.length} of 4 digits entered`}>
-                    {[0, 1, 2, 3].map((idx) => (
-                      <span
-                        key={idx}
-                        className={`pin-dot ${idx < password.length ? 'filled' : ''} ${idx === password.length ? 'current' : ''}`}
-                        aria-hidden="true"
-                      ></span>
-                    ))}
+                {mode === 'register' && (
+                  <div className="pin-progress-row" id="pin-instructions">
+                    <span className="pin-hint-text" aria-live="polite">
+                      {password && !passwordProblem(password) ? (
+                        <span className="pin-valid-text">
+                          <CheckCircle2 size={13} /> Strong enough
+                        </span>
+                      ) : (
+                        <span>At least 8 characters, with a letter and a number</span>
+                      )}
+                    </span>
                   </div>
-                  <span className="pin-hint-text">
-                    {password.length === 4 ? (
-                      <span className="pin-valid-text">
-                        <CheckCircle2 size={13} /> Complete 4-digit PIN
-                      </span>
-                    ) : (
-                      <span>Enter exactly 4 numeric digits (0-9)</span>
-                    )}
-                  </span>
-                </div>
+                )}
               </div>
 
-              {/* Confirm PIN (Register Mode Only) */}
+              {/* Confirm password (Register Mode Only) */}
               {mode === 'register' && (
                 <div className="auth-field-group">
                   <label htmlFor="auth-confirm-pin-input" className="auth-label">
                     <Lock size={16} aria-hidden="true" />
-                    <span>Confirm PIN <strong className="required-star" aria-hidden="true">*</strong></span>
+                    <span>Confirm Password <strong className="required-star" aria-hidden="true">*</strong></span>
                   </label>
                   <div className="auth-input-wrapper">
                     <input
                       id="auth-confirm-pin-input"
                       type={showPassword ? 'text' : 'password'}
                       name="confirmPassword"
-                      inputMode="numeric"
-                      pattern="[0-9]{4}"
-                      maxLength={4}
+                      maxLength={128}
                       autoComplete="new-password"
                       required
-                      placeholder="••••"
+                      placeholder="Re-enter your password"
                       value={confirmPassword}
                       onChange={handleConfirmChange}
-                      className="auth-text-input pin-input"
+                      className="auth-text-input"
                       aria-required="true"
                       aria-invalid={pinsMismatch}
                       aria-describedby="confirm-pin-hint"
@@ -364,13 +356,13 @@ export default function AuthPage({ initialMode = 'login', onAuthSuccess, onBackT
                   </div>
                   <span className="pin-hint-text" id="confirm-pin-hint" aria-live="polite">
                     {pinsMismatch ? (
-                      <span className="pin-mismatch-text">PINs do not match</span>
-                    ) : confirmPassword.length === 4 ? (
+                      <span className="pin-mismatch-text">Passwords do not match</span>
+                    ) : confirmPassword && confirmPassword === password ? (
                       <span className="pin-valid-text">
-                        <CheckCircle2 size={13} /> PINs match
+                        <CheckCircle2 size={13} /> Passwords match
                       </span>
                     ) : (
-                      <span>Re-enter your 4-digit PIN</span>
+                      <span>Re-enter your password</span>
                     )}
                   </span>
                 </div>
@@ -381,7 +373,7 @@ export default function AuthPage({ initialMode = 'login', onAuthSuccess, onBackT
                 id="auth-submit-btn"
                 type="submit"
                 className="btn-auth-submit"
-                disabled={loading || password.length !== 4 || !email || (mode === 'register' && confirmPassword.length !== 4)}
+                disabled={loading || !password || !email || (mode === 'register' && !confirmPassword)}
               >
                 {loading ? (
                   <span className="spinner-text">

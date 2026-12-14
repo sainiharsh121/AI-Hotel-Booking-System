@@ -11,7 +11,8 @@ import HomePage from './components/HomePage';
 import SightseeingPage from './components/SightseeingPage';
 import AgentPage from './components/AgentPage';
 import Toast from './components/Toast';
-import { api } from './services/api';
+import { api, UNAUTHORIZED_EVENT } from './services/api';
+import { loadSession, saveSession, clearSession } from './services/session';
 import { toLocalISO } from './lib/dates';
 import { RefreshCw, AlertCircle } from 'lucide-react';
 import './App.css';
@@ -21,11 +22,7 @@ export default function App() {
   // 'home' | 'rooms' | 'sightseeing' | 'agent' | 'bookings' | 'auth'
   // Guests who are not signed in land on Home; returning signed-in guests go straight to Rooms.
   const [activeTab, setActiveTab] = useState(() => {
-    try {
-      return localStorage.getItem('rajmahal_user') ? 'rooms' : 'home';
-    } catch {
-      return 'home';
-    }
+    return loadSession() ? 'rooms' : 'home';
   });
   const [rooms, setRooms] = useState([]);
   const [bookings, setBookings] = useState([]);
@@ -35,14 +32,7 @@ export default function App() {
   const [toast, setToast] = useState(null);
 
   // Authenticated user state
-  const [currentUser, setCurrentUser] = useState(() => {
-    try {
-      const saved = localStorage.getItem('rajmahal_user');
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [currentUser, setCurrentUser] = useState(() => loadSession()?.user ?? null);
 
   // Pending room booking when guest was redirected to sign in / register
   const [pendingBooking, setPendingBooking] = useState(null);
@@ -55,9 +45,10 @@ export default function App() {
     setToast({ type, title, message });
   };
 
-  const handleAuthSuccess = (userData) => {
+  const handleAuthSuccess = (userData, token) => {
+    saveSession(userData, token);
     setCurrentUser(userData);
-    localStorage.setItem('rajmahal_user', JSON.stringify(userData));
+    loadData(); // bookings are per-guest, so fetch them now that we have a token
     if (pendingBooking?.room) {
       setSelectedRoomForBooking(pendingBooking.room);
       showToast('success', `Welcome back, ${userData.name}!`, `You can now confirm your reservation for ${pendingBooking.room.type}.`);
@@ -70,8 +61,9 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    clearSession();
     setCurrentUser(null);
-    localStorage.removeItem('rajmahal_user');
+    setBookings([]);
     setPendingBooking(null);
     showToast('info', 'Signed Out', 'You have been safely signed out. See you soon!');
   };
@@ -104,6 +96,17 @@ export default function App() {
 
   useEffect(() => {
     loadData();
+  }, []);
+
+  // The server rejected our token (expired or invalid): drop the session and ask to sign in again.
+  useEffect(() => {
+    const onUnauthorized = () => {
+      setCurrentUser(null);
+      setBookings([]);
+      showToast('info', 'Session Expired', 'Please sign in again to continue.');
+    };
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
   }, []);
 
   // Each tab opens at the top of the page.
@@ -147,12 +150,8 @@ export default function App() {
       return;
     }
 
-    const res = await api.bookRoom({
-      ...bookingPayload,
-      user_id: currentUser.id,
-      user_name: currentUser.name,
-      user_email: currentUser.email
-    });
+    // The server identifies the guest from the access token, not from the request body.
+    const res = await api.bookRoom(bookingPayload);
     showToast('success', 'Reservation Confirmed! 🎉', res.message || 'Room booked successfully.');
     setSelectedRoomForBooking(null);
     setPendingBooking(null);

@@ -1,4 +1,21 @@
+import { authHeaders, clearSession, getToken } from './session.js';
+
 const API_BASE = '/api';
+
+// Fired when the server rejects our token so the app can sign the guest out.
+export const UNAUTHORIZED_EVENT = 'rajmahal:unauthorized';
+
+async function authedFetch(url, options = {}) {
+  const res = await fetch(url, {
+    ...options,
+    headers: { ...(options.headers || {}), ...authHeaders() }
+  });
+  if (res.status === 401 && getToken()) {
+    clearSession();
+    window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+  }
+  return res;
+}
 
 export const api = {
   async checkStatus() {
@@ -20,7 +37,7 @@ export const api = {
   },
 
   async bookRoom(bookingData) {
-    const res = await fetch(`${API_BASE}/book`, {
+    const res = await authedFetch(`${API_BASE}/book`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(bookingData)
@@ -32,9 +49,10 @@ export const api = {
     return data;
   },
 
-  async getBookings(userId = null) {
-    const url = userId ? `${API_BASE}/bookings?user_id=${userId}` : `${API_BASE}/bookings`;
-    const res = await fetch(url);
+  // The server returns only the signed-in guest's bookings.
+  async getBookings() {
+    if (!getToken()) return [];
+    const res = await authedFetch(`${API_BASE}/bookings`);
     if (!res.ok) {
       throw new Error(`Failed to load bookings: ${res.statusText}`);
     }
@@ -42,7 +60,7 @@ export const api = {
   },
 
   async cancelBooking(bookingId) {
-    const res = await fetch(`${API_BASE}/cancel/${bookingId}`, {
+    const res = await authedFetch(`${API_BASE}/cancel/${bookingId}`, {
       method: 'DELETE'
     });
     const data = await res.json();
