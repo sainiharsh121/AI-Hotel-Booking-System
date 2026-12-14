@@ -1,9 +1,11 @@
 import React from 'react';
 import { PLACES, GROUPS } from '../data/sightseeing';
+import HotelComparisonSection from './hotel-comparison/HotelComparisonSection';
 
 export default function SightseeingPage({ onNavigate }) {
   return (
     <div className="rk-page">
+      <HotelComparisonSection />
       <header className="rk-page-head">
         <h1 className="rk-page-title">Around Gurgaon</h1>
         <p className="rk-page-lede">
