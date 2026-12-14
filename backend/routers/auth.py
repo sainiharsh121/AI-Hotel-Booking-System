@@ -1,66 +1,50 @@
 # backend/routers/auth.py
-from fastapi import APIRouter, Depends, HTTPException, status, Request
+import logging
+
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
-from typing import Dict, Any
+
+from core.errors import ServiceError
+from core.rate_limit import client_ip, login_failures, register_attempts, too_many
+from core.security import get_current_user
 from database import get_db
 from models import User
-from services.hotel_service import register_user, login_user
-from datetime import datetime
+from schemas import LoginRequest, RegisterRequest
+from services import auth_service
 
 router = APIRouter(tags=["Authentication"])
+audit = logging.getLogger("rajmahal.audit")
 
-@router.post("/register")
-async def register(request: Request, db: Session = Depends(get_db)):
-    data = await request.json() or {}
-    res = register_user(
-        db,
-        name=data.get("name", ""),
-        email=data.get("email", ""),
-        password=data.get("password", ""),
-        age=data.get("age", 25),
-        address=data.get("address", "")
-    )
-    if "error" in res:
-        raise HTTPException(status_code=res["status_code"], detail={"message": res["error"]})
-    return {
-        "message": res["message"],
-        "user": res["user"]
-    }
+
+@router.post("/register", status_code=201)
+def register(data: RegisterRequest, request: Request, db: Session = Depends(get_db)):
+    ip = client_ip(request)
+    wait = register_attempts.retry_after(ip)
+    if wait:
+        raise too_many(wait)
+    register_attempts.hit(ip)
+    return auth_service.register_user(db, data)
+
 
 @router.post("/login")
-async def login(request: Request, db: Session = Depends(get_db)):
-    data = await request.json() or {}
-    res = login_user(
-        db,
-        email=data.get("email", ""),
-        password=data.get("password", "")
-    )
-    if "error" in res:
-        raise HTTPException(status_code=res["status_code"], detail={"message": res["error"]})
-    return {
-        "message": res["message"],
-        "user": res["user"]
-    }
+def login(data: LoginRequest, request: Request, db: Session = Depends(get_db)):
+    ip_key, email_key = f"ip:{client_ip(request)}", f"email:{data.email}"
+    wait = max(login_failures.retry_after(ip_key), login_failures.retry_after(email_key))
+    if wait:
+        audit.warning("login throttled email=%s ip=%s", data.email, ip_key)
+        raise too_many(wait)
+    try:
+        result = auth_service.login_user(db, data)
+    except ServiceError:
+        login_failures.hit(ip_key)
+        login_failures.hit(email_key)
+        audit.warning("login failed email=%s ip=%s", data.email, ip_key)
+        raise
+    login_failures.reset(email_key)
+    audit.info("login user_id=%s", result["user"]["id"])
+    return result
 
-@router.api_route("/users", methods=["GET", "POST"])
-async def manage_users(request: Request, db: Session = Depends(get_db)):
-    if request.method == "POST":
-        data = await request.json() or {}
-        name = data.get("name", "Guest")
-        email = data.get("email", f"guest_{datetime.now().timestamp()}@example.com")
-        existing = db.query(User).filter(User.email == email).first()
-        if existing:
-            return {"id": existing.id, "name": existing.name, "email": existing.email}
-        new_user = User(
-            name=name,
-            email=email,
-            age=data.get("age", 25),
-            address=data.get("address", "New Delhi")
-        )
-        db.add(new_user)
-        db.commit()
-        db.refresh(new_user)
-        return {"id": new_user.id, "name": new_user.name, "email": new_user.email}
 
-    users = db.query(User).all()
-    return [{"id": u.id, "name": u.name, "email": u.email} for u in users]
+@router.get("/me")
+def me(user: User = Depends(get_current_user)):
+    return auth_service.public_user(user)

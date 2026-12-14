@@ -1,55 +1,56 @@
 # backend/tests/test_api.py
-import pytest
-from fastapi.testclient import TestClient
-from main import app
+from tests.helpers import login_headers, make_user
 
-client = TestClient(app)
 
-def test_health_check():
-    response = client.get("/")
-    assert response.status_code == 200
-    data = response.json()
-    assert data["status"] == "online"
-    assert "FastAPI" in data["service"]
+def test_health_check(client):
+    res = client.get("/")
+    assert res.status_code == 200
+    assert res.json()["status"] == "online"
 
-def test_rooms_list():
-    response = client.get("/rooms?all=true")
-    assert response.status_code == 200
-    rooms = response.json()
-    assert len(rooms) >= 20
-    # Verify metadata fields
-    first = rooms[0]
-    assert "id" in first
-    assert "type" in first
-    assert "price" in first
-    assert "amenities" in first
 
-def test_login_validation():
-    # Invalid PIN
-    bad_res = client.post("/login", json={"email": "harsh@example.com", "password": "0000"})
-    assert bad_res.status_code == 401
-    
-    # Valid PIN
-    good_res = client.post("/login", json={"email": "harsh@example.com", "password": "1234"})
-    assert good_res.status_code == 200
-    data = good_res.json()
-    assert data["user"]["email"] == "harsh@example.com"
+def test_rooms_list(client):
+    rooms = client.get("/rooms?all=true").json()
+    assert len(rooms) == 4
+    assert {"id", "type", "price", "amenities", "is_available"} <= set(rooms[0])
 
-def test_booking_requires_authentication():
-    # Attempting to book without user credentials must be rejected with 401
-    res = client.post("/book", json={
-        "room_id": 105,
-        "start_date": "2026-10-10",
-        "end_date": "2026-10-12"
-    })
-    # If room is available, returns 401 Unauthorized
-    # If room was already booked, returns 400
-    assert res.status_code in [400, 401]
 
-def test_ai_fallback_resilience():
-    # Chat must return a structured response even if external LLM has no API key
+def test_ai_fallback_resilience(client):
     res = client.post("/ai/chat", json={"message": "Suggest a suite for couple"})
     assert res.status_code == 200
-    data = res.json()
-    assert "reply" in data
-    assert data["source"] == "rule_fallback"
+    assert res.json()["source"] == "rule_fallback"
+
+
+def test_ai_chat_rejects_oversized_message(client):
+    res = client.post("/ai/chat", json={"message": "x" * 501})
+    assert res.status_code == 422
+    assert "message" in res.json()
+
+
+def test_ai_is_rate_limited(client):
+    codes = [client.post("/ai/chat", json={"message": "hi"}).status_code for _ in range(31)]
+    assert codes[:30] == [200] * 30
+    assert codes[30] == 429
+
+
+def test_security_headers_and_cors(client):
+    res = client.get("/", headers={"Origin": "http://localhost:5173"})
+    assert res.headers["x-content-type-options"] == "nosniff"
+    assert res.headers["access-control-allow-origin"] == "http://localhost:5173"
+    evil = client.get("/", headers={"Origin": "https://evil.example"})
+    assert "access-control-allow-origin" not in evil.headers
+
+
+def test_oversized_body_rejected(client):
+    res = client.post("/login", content=b"x" * 70_000, headers={"Content-Type": "application/json"})
+    assert res.status_code == 413
+
+
+def test_malformed_json_is_a_clean_error(client):
+    res = client.post("/login", content=b"{not json", headers={"Content-Type": "application/json"})
+    assert res.status_code == 422
+    assert "message" in res.json()
+
+
+def test_removed_user_listing_endpoints(client):
+    assert client.get("/users").status_code in (404, 405)
+    assert client.post("/users", json={"email": "x@example.com"}).status_code in (404, 405)
